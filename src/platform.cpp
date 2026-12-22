@@ -1,42 +1,106 @@
 #include "peerlink/platform.hpp"
+#include <stdexcept>
+#include <cerrno>
+#include <system_error> // to change numeric errors to readable error
 
-// TODO(step 1): add any other headers you need, per OS where they differ.
+#ifndef _WIN32
+#include <fcntl.h>  // to control file descriptor flags
+#include <unistd.h> // close()
+#endif
 
-// The bodies below are placeholders so the project builds.
-// Remove each [[maybe_unused]] once you use the parameter.
+/*
+Both Unix (Linux, macOS, BSD) and Windows implement the Berkeley Sockets API
 
-namespace peerlink::platform {
+The primary difference is that Windows requires explicit initialization and teardown of its networking DLL (Ws2_32.dll) via WSAStartup() and WSACleanup(), whereas Unix builds sockets directly into the kernel with no startup call required.
 
-NetworkInit::NetworkInit() {
-    // TODO(step 1): which OS needs a startup call? Check its result.
-}
+Aspect,"Unix / POSIX (Linux, macOS)",Windows (Winsock 2)
+Headers,"<sys/socket.h>, <netinet/in.h>, <arpa/inet.h>, <netdb.h>, <unistd.h>","<winsock2.h>, <ws2tcpip.h>"
+Linker Library,Standard C library (none extra),Ws2_32.lib (-lws2_32 on MinGW)
+Subsystem Init / Cleanup,None required,WSAStartup() / WSACleanup()
+Socket Type,int (file descriptor),"SOCKET (UINT_PTR, unsigned 64-bit on x64)"
+Invalid Sentinel,-1,INVALID_SOCKET (~0)
+Close Function,close(fd),closesocket(sock)
+Error Retrieval,errno (<cerrno>),WSAGetLastError()
+*/
 
-NetworkInit::~NetworkInit() {
-    // TODO(step 1): undo what the constructor did.
-}
+namespace peerlink::platform
+{
 
-void closeSocket([[maybe_unused]] SocketHandle socket) noexcept {
-    // TODO(step 1)
-}
+    // Windows: each program must start Winsock (WSAStartup) before using sockets
+    // and stop it (WSACleanup) at the end. Unix has sockets in the kernel, so
+    // there is nothing to do and both functions are empty.
+    NetworkInit::NetworkInit()
+    {
+#ifdef _WIN32
+        WSADATA wsa_data{};
+        // Request Winsock version 2.2
+        if (int err = ::WSAStartup(MAKEWORD(2, 2), &wsa_data); err != 0)
+        {
+            throw std::runtime_error("WSAStartup failed with error: " + std::to_string(err));
+        }
+#endif
+    }
 
-int lastSocketError() noexcept {
-    // TODO(step 1)
-    return 0;
-}
+    NetworkInit::~NetworkInit()
+    {
+#ifdef _WIN32
+        ::WSACleanup();
+#endif
+    }
 
-std::string socketErrorMessage([[maybe_unused]] int error) {
-    // TODO(step 1): hint: look at <system_error>.
-    return "TODO: socketErrorMessage";
-}
+    // Ignore the result: the caller can't fix a failed close.
+    // Never retry on Linux: the descriptor may already be reused.
+    void closeSocket(SocketHandle socket) noexcept
+    {
+        if (socket == kInvalidSocket)
+        {
+            return;
+        }
 
-bool isWouldBlock([[maybe_unused]] int error) noexcept {
-    // TODO(step 1)
-    return false;
-}
+#ifdef _WIN32
+        ::closesocket(socket);
+#else
+        ::close(socket);
+#endif
+    }
 
-bool setNonBlocking([[maybe_unused]] SocketHandle socket) noexcept {
-    // TODO(step 1): on Linux, keep the flags that are already set.
-    return false;
-}
+    // Linux stores the last error in errno; Winsock keeps its own.
+    // Call this right after a failure: later calls can overwrite it.
+    int lastSocketError() noexcept
+    {
+#ifdef _WIN32
+        return ::WSAGetLastError();
+#else
+        return errno; // last error
+#endif
+    }
+
+    std::string socketErrorMessage(int error)
+    {
+        return std::system_category().message(error);
+    }
+
+    bool isWouldBlock(int error) noexcept
+    {
+#ifdef _WIN32
+        return error == WSAEWOULDBLOCK;
+#else
+        return error == EAGAIN || error == EWOULDBLOCK;
+#endif
+    }
+
+    bool setNonBlocking(SocketHandle socket) noexcept
+    {
+#ifdef _WIN32
+        u_long mode = 1; // non blocking on;
+        return ::ioctlsocket(socket, FIONBIO, &mode) == 0;
+#else
+        int flags = ::fcntl(socket, F_GETFL); // get status flag
+        if (flags == -1)
+            return false;
+        return ::fcntl(socket, F_SETFL, flags | O_NONBLOCK) != -1;
+
+#endif
+    }
 
 } // namespace peerlink::platform
