@@ -3,7 +3,7 @@
 Cross-platform peer-to-peer TCP messaging in C++20, using Winsock on Windows
 and POSIX sockets on Linux. Each app is both a TCP client and a server.
 
-**Status:** step 1 of 8 (platform layer) in progress.
+**Status:** step 3 of 8 (one server, one client echo) is next.
 
 ## Build
 
@@ -39,8 +39,8 @@ thread reads commands and passes them over through a mutex-protected queue.
 
 ## Steps
 
-- [ ] 1. Platform layer
-- [ ] 2. Move-only RAII Socket class
+- [x] 1. Platform layer
+- [x] 2. Move-only RAII Socket class
 - [ ] 3. One server, one client echo
 - [ ] 4. Framing with a 4-byte length
 - [ ] 5. `poll()` loop, many connections

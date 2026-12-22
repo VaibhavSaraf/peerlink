@@ -15,6 +15,7 @@ find_package(Threads REQUIRED)
 # Everything except main() lives in a library, so tests can link to it later.
 add_library(peerlink_core STATIC
   src/platform.cpp
+  src/socket.cpp
 )
 target_include_directories(peerlink_core PUBLIC include)
 target_link_libraries(peerlink_core PUBLIC Threads::Threads)
