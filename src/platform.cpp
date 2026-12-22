@@ -41,6 +41,7 @@ namespace peerlink::platform
 #endif
     }
 
+    // Runs by itself when main() ends, so nobody can forget the cleanup.
     NetworkInit::~NetworkInit()
     {
 #ifdef _WIN32
@@ -75,31 +76,59 @@ namespace peerlink::platform
 #endif
     }
 
+    // Example: 9 becomes "Bad file descriptor" on Linux.
+    // system_category knows the codes of the system we run on, also Winsock ones.
     std::string socketErrorMessage(int error)
     {
         return std::system_category().message(error);
     }
 
+    // "Would block" is not a real failure: there is just no data yet, or no room
+    // to send. Keep the connection and try again later.
     bool isWouldBlock(int error) noexcept
     {
 #ifdef _WIN32
         return error == WSAEWOULDBLOCK;
 #else
+        // Two names for the same thing. POSIX allows them to be different numbers.
         return error == EAGAIN || error == EWOULDBLOCK;
 #endif
     }
 
+    // A normal socket waits until it has something to do. After this call it
+    // returns at once, so one thread can look after many connections.
     bool setNonBlocking(SocketHandle socket) noexcept
     {
 #ifdef _WIN32
         u_long mode = 1; // non blocking on;
         return ::ioctlsocket(socket, FIONBIO, &mode) == 0;
 #else
+        // Flags are on/off settings, all stored in one int. Read them first.
         int flags = ::fcntl(socket, F_GETFL); // get status flag
         if (flags == -1)
             return false;
+
+        // Write them back with O_NONBLOCK added. The | keeps the old ones on.
         return ::fcntl(socket, F_SETFL, flags | O_NONBLOCK) != -1;
 
+#endif
+    }
+
+    // What: lets a server use a port again right after it was stopped.
+    // Why: Linux can keep the old port busy for about a minute, and bind() then
+    // fails with "Address already in use".
+    bool allowPortReuse([[maybe_unused]] SocketHandle socket) noexcept
+    {
+#ifdef _WIN32
+        // Do nothing, on purpose. Windows can restart without this, and there
+        // SO_REUSEADDR would let another program take our port.
+        return true;
+#else
+        int opt = 1; // 1 = on, 0 = off
+
+        // SOL_SOCKET: the option belongs to the socket itself, not to TCP or IP.
+        // We pass the size because options can have different types.
+        return ::setsockopt(socket, SOL_SOCKET, SO_REUSEADDR, &opt, static_cast<socklen_t>(sizeof(opt))) == 0;
 #endif
     }
 

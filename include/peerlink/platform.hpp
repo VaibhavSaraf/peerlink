@@ -69,4 +69,18 @@ namespace peerlink::platform
     // Returns false on failure; the caller can then ask lastSocketError() why.
     [[nodiscard]] bool setNonBlocking(SocketHandle socket) noexcept;
 
+    // Lets a server restart on the same port at once.
+    // Returns false on failure; the caller can then ask lastSocketError() why.
+    [[nodiscard]] bool allowPortReuse(SocketHandle socket) noexcept;
+
+    // What: the flags we pass to every send() call.
+    // Why: on Linux, sending to a peer that already closed can kill the whole
+    // program. MSG_NOSIGNAL turns that into a normal error we can handle.
+    // Windows never does this and has no such flag, so it is 0 there.
+#ifdef _WIN32
+    inline constexpr int kSendFlags{};
+#else
+    inline constexpr int kSendFlags = MSG_NOSIGNAL;
+#endif
+
 } // namespace peerlink::platform

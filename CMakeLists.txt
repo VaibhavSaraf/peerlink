@@ -16,6 +16,7 @@ find_package(Threads REQUIRED)
 add_library(peerlink_core STATIC
   src/platform.cpp
   src/socket.cpp
+  src/tcp.cpp
 )
 target_include_directories(peerlink_core PUBLIC include)
 target_link_libraries(peerlink_core PUBLIC Threads::Threads)

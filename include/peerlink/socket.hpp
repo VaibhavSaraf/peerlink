@@ -17,8 +17,10 @@ namespace peerlink
         // Takes ownership of an open handle: from now on, this object closes it.
         explicit Socket(platform::SocketHandle handle) noexcept;
 
+        // Closes the socket, if this object still owns one.
         ~Socket();
 
+        // No copies: two objects would own the same socket and both close it.
         Socket(const Socket &) = delete;
         Socket &operator=(const Socket &) = delete;
 
@@ -37,6 +39,7 @@ namespace peerlink
         void close() noexcept;
 
     private:
+        // The socket we own. kInvalidSocket means we own nothing.
         platform::SocketHandle handle_{platform::kInvalidSocket};
     };
 

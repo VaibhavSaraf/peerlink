@@ -3,18 +3,68 @@
 Cross-platform peer-to-peer TCP messaging in C++20, using Winsock on Windows
 and POSIX sockets on Linux. Each app is both a TCP client and a server.
 
-**Status:** step 3 of 8 (one server, one client echo) is next.
+**Status:** steps 1 to 3 of 8 are done. For now, the app is a simple echo test:
+the client sends a text, and the server sends the same text back.
 
 ## Build
 
-Needs CMake 3.22+ and a C++20 compiler (g++ 11.4 or Visual Studio 2022).
+You need Git, CMake 3.22 or newer, and a C++20 compiler.
+
+### Linux
+
+On Ubuntu 22.04, install the tools with:
 
 ```
+sudo apt install git cmake g++
+```
+
+Then get the code and build it:
+
+```
+git clone https://github.com/VaibhavSaraf/peerlink.git
+cd peerlink
 cmake -S . -B build
 cmake --build build
 ```
 
-Run it with `./build/peerlink` on Linux or `build\Debug\peerlink.exe` on Windows.
+The program is `build/peerlink`.
+
+### Windows
+
+Install Git, CMake and Visual Studio 2022 with the "Desktop development with
+C++" workload. Then run this in PowerShell:
+
+```
+git clone https://github.com/VaibhavSaraf/peerlink.git
+cd peerlink
+cmake -S . -B build
+cmake --build build --config Debug
+```
+
+The program is `build\Debug\peerlink.exe`.
+
+After you change the code, only run the last command (`cmake --build ...`) again.
+
+## Run
+
+Open two terminals in the project folder. Start the server first.
+
+On Linux:
+
+```
+./build/peerlink server 5000
+./build/peerlink client 127.0.0.1 5000 "hello peer"
+```
+
+On Windows:
+
+```
+.\build\Debug\peerlink.exe server 5000
+.\build\Debug\peerlink.exe client 127.0.0.1 5000 "hello peer"
+```
+
+The client prints `reply: hello peer`. The server handles one client and then
+exits. It only accepts connections from the same computer.
 
 ## Planned commands
 
@@ -41,7 +91,7 @@ thread reads commands and passes them over through a mutex-protected queue.
 
 - [x] 1. Platform layer
 - [x] 2. Move-only RAII Socket class
-- [ ] 3. One server, one client echo
+- [x] 3. One server, one client echo
 - [ ] 4. Framing with a 4-byte length
 - [ ] 5. `poll()` loop, many connections
 - [ ] 6. Peer: client and server in one app
