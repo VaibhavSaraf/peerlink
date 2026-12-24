@@ -15,10 +15,12 @@
 
 namespace
 {
+    // Waits for one client and sends back everything it says, until it disconnects.
     // What: waits for one client and sends back everything it says (an echo).
     // Why: it is the simplest way to see that both directions work.
     void runServer(std::uint16_t port)
     {
+        // TODO(step 3): use the functions from tcp.hpp. How many sockets do you need?
         // The listener only waits for clients. It never sends or receives data.
         const peerlink::Socket listener = peerlink::listenOn(port);
 
@@ -35,20 +37,18 @@ namespace
 
             // Empty means the client closed the connection, so we are done.
             if (data.empty())
-            {
                 break;
-            }
 
             std::cout << "received " << data.size() << " bytes" << std::endl;
             peerlink::sendAll(client, data);
         }
-
         // Both sockets close by themselves when this function ends.
         std::cout << "client disconnected" << std::endl;
     }
 
-    // What: sends the text to the server and prints what comes back.
-    void runClient(const std::string &ip, std::uint16_t port, const std::string &text)
+    // Sends the text to the server and prints "reply: " and what comes back.
+    void runClient(const std::string &ip, std::uint16_t port,
+                   const std::string &text)
     {
         const peerlink::Socket server = peerlink::connectTo(ip, port);
         peerlink::sendAll(server, text);
@@ -56,6 +56,7 @@ namespace
         // The reply can arrive in parts, so collect them until it is complete.
         // An echo is as long as the text we sent, so we know when to stop.
         std::string reply;
+
         while (reply.size() < text.size())
         {
             const std::string part = peerlink::receiveSome(server);

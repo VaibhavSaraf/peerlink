@@ -8,6 +8,12 @@ namespace peerlink
 {
     // Owns one socket. Closes it when the object is destroyed.
     // Can be moved, but not copied.
+
+    /*
+    IP Address = The building's street address (which computer/server).
+    Port Number = The apartment number (which specific program on that computer).
+    Socket = The doorway/phone at IP + Port that your code actually reads from and writes to.
+    */
     class Socket
     {
     public:

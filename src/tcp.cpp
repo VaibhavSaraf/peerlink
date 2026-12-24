@@ -1,17 +1,25 @@
 #include "peerlink/tcp.hpp"
-#include <algorithm>    // std::min
+
+#include <stdexcept>
+#include <system_error>
 #include <array>
-#include <cstddef>      // std::size_t
-#include <stdexcept>    // std::invalid_argument
-#include <system_error> // std::system_error: an error code plus readable text
+#include <algorithm>
+#include <cstddef>
+
+// TODO(step 3): add any other headers you need.
+
+// The bodies below are placeholders so the project builds.
+// Remove each [[maybe_unused]] once you use the parameter.
+// tcp.hpp says what each function must do and when it must throw.
 
 namespace peerlink
 {
-    // What: opens the server's socket and starts waiting for clients.
-    // Why: clients need a fixed port to connect to, like a phone number.
     Socket listenOn(std::uint16_t port)
     {
-        // 1. Create the socket. A Socket object owns it, so it can't leak.
+        // std::system_error with platform::lastSocketError().
+
+        // Step 1: create a TCP socket for IPv4 with ::socket().
+        //         Put it in a Socket object right away, so it can't leak.
         Socket listener{::socket(AF_INET, SOCK_STREAM, 0)};
 
         if (!listener.isValid())
@@ -19,41 +27,46 @@ namespace peerlink
             throw std::system_error(platform::lastSocketError(), std::system_category(), "socket");
         }
 
-        // 2. Allow port reuse. Must come before bind, or it has no effect.
+        // Step 2: call platform::allowPortReuse().
+        //         Think: why must this come before step 4?
         if (!platform::allowPortReuse(listener.handle()))
         {
             throw std::system_error(platform::lastSocketError(), std::system_category(), "allowPortReuse");
         }
 
-        // 3. Fill in the address: which computer and which port.
-        // htons and htonl change the byte order, because networks send the
-        // biggest byte first and most PCs store the smallest byte first.
+        // Step 3: fill in a sockaddr_in: the family, the port and the IP.
+        //         Use 127.0.0.1 (INADDR_LOOPBACK).
+        //         The port and the IP must be in network byte order.
+        // sizeof(sockaddr_in) = 16 bytes
+        // hton - host to network, s - short, l - long
+        // ::htons / ::htonl  = to convert multi-byte integers from host byte order (your CPU's native layout) to network byte order (big-endian, required by TCP/IP)
         sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_port = htons(port);
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address.sin_family = AF_INET;                     // Address family (always AF_INET for IPv4)
+        address.sin_port = htons(port);                   // Port number (in network byte order)
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK); // IPv4 address (32-bit)
 
-        // 4. bind: give the socket this address. Fails if the port is in use.
+        // Step 4: give the socket this address with ::bind().
+        //         It wants a sockaddr pointer, so you need a cast.
         if (::bind(listener.handle(), reinterpret_cast<const sockaddr *>(&address), static_cast<socklen_t>(sizeof(address))) != 0)
         {
             throw std::system_error(platform::lastSocketError(), std::system_category(), "bind");
         }
 
-        // 5. listen: start accepting calls. Clients can now wait in line.
+        // Step 5: start waiting for clients with ::listen().
         if (::listen(listener.handle(), SOMAXCONN) != 0)
         {
             throw std::system_error(platform::lastSocketError(), std::system_category(), "listen");
         }
 
+        // Step 6: return the Socket
         return listener;
     }
 
-    // What: waits for one client and returns a new socket to talk to it.
-    // Why a new socket: the listener must stay free to answer other clients.
     Socket acceptClient(const Socket &listener)
     {
         // The program stops here until a client connects.
         // The two nullptr mean: we don't need to know the client's address.
+        // What accept() does: it takes the next waiting client from a listening socket and returns a new socket for talking to that client.
         Socket client{::accept(listener.handle(), nullptr, nullptr)};
 
         if (!client.isValid())
@@ -64,37 +77,26 @@ namespace peerlink
         return client;
     }
 
-    // What: connects to a server, like dialing a phone number.
-    // Why no bind here: nobody calls the client, so the system picks a free port.
     Socket connectTo(const std::string &ip, std::uint16_t port)
     {
-        // 1. Create the socket, the same way as the server does.
-        Socket server{::socket(AF_INET, SOCK_STREAM, 0)};
+        sockaddr_in peer{};
+        peer.sin_family = AF_INET;
+        peer.sin_port = htons(port);
+        if (::inet_pton(AF_INET, ip.c_str(), &peer.sin_addr) != 1)
+        {
+            throw std::invalid_argument("Invalid IP");
+        }
 
+        Socket server(::socket(AF_INET, SOCK_STREAM, 0));
         if (!server.isValid())
         {
             throw std::system_error(platform::lastSocketError(), std::system_category(), "socket");
         }
 
-        // 2. Fill in the address of the server we want to reach.
-        sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_port = htons(port);
-
-        // 3. inet_pton: turn text like "127.0.0.1" into a number.
-        // Careful: it returns 1 when it works, not 0. Bad text is the user's
-        // mistake and not a system error, so there is no error code to read.
-        if (::inet_pton(AF_INET, ip.c_str(), &address.sin_addr) != 1)
-        {
-            throw std::invalid_argument("not a valid IPv4 address: " + ip);
-        }
-
-        // 4. connect: call the server. Fails if nobody listens on that port.
-        if (::connect(server.handle(), reinterpret_cast<const sockaddr *>(&address), static_cast<socklen_t>(sizeof(address))) != 0)
+        if (::connect(server.handle(), reinterpret_cast<const sockaddr *>(&peer), static_cast<socklen_t>(sizeof(peer))) != 0)
         {
             throw std::system_error(platform::lastSocketError(), std::system_category(), "connect");
         }
-
         return server;
     }
 
@@ -129,7 +131,6 @@ namespace peerlink
     {
         // Room for the incoming bytes. We get at most this many per call.
         std::array<char, 4096> buffer{};
-
         // recv has three kinds of result:
         //   more than 0: that many bytes arrived
         //   0:           the other side closed the connection
